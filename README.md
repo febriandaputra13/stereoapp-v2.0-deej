@@ -40,6 +40,15 @@ Windows mixer changes and saves in Master I/O center the crossfaders. Exiting St
 
 StereoApp’s hardware mixer was inspired by [deej](https://github.com/omriharel/deej), the open-source hardware volume mixer created by Omri Harel. StereoApp is an independent project that works with deej-compatible controllers.
 
+### Set up the Arduino
+
+1. Follow [deej’s hardware build guide](https://github.com/omriharel/deej#build-your-own) for the parts list and wiring diagram.
+2. Open the [original deej Arduino sketch](https://github.com/omriharel/deej/blob/master/arduino/deej-5-sliders-vanilla/deej-5-sliders-vanilla.ino) in Arduino IDE. The stock sketch uses five sliders on pins `A0` through `A4`. If your build uses different pins or a different number of sliders, update `analogInputs` and `NUM_SLIDERS` to match your wiring.
+3. Connect the Arduino by USB, select your board and COM port in Arduino IDE, and upload the sketch. Open Serial Monitor at **9600 baud** and move a slider. You should see one number per slider, separated by `|`.
+4. Close Serial Monitor so StereoApp can open the COM port. If your Arduino already works with deej, you can keep its existing sketch and go straight to **Mixer**.
+
+### Connect it to StereoApp
+
 Connect an Arduino or other controller that prints deej-style readings over serial. Each line should contain values from `0` to `1023`, separated by `|` and terminated by a newline. The first value controls **Slider 1**, the second controls **Slider 2**, and so on.
 
 1. Close the deej desktop app if it is using the controller's COM port. The Arduino sketch can stay as it is.
