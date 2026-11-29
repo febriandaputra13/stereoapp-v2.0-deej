@@ -2,6 +2,8 @@
 
 StereoApp is a Windows audio mixer with per-app stereo balance. If you're in two calls at once, you can put Zoom on the left and Teams on the right using the same stereo headset.
 
+![StereoApp V2.0 showing Zoom on the left and Teams on the right](assets/screenshots/stereo-mixer.jpg)
+
 ## Why StereoApp exists
 
 When Zoom and Teams are both playing through the same headset, it can be hard to tell which call someone is speaking on. With StereoApp, you can give each call its own side and set a comfortable volume for each one.
@@ -46,6 +48,34 @@ StereoApp’s hardware mixer was inspired by [deej](https://github.com/omriharel
 2. Open the [original deej Arduino sketch](https://github.com/omriharel/deej/blob/master/arduino/deej-5-sliders-vanilla/deej-5-sliders-vanilla.ino) in Arduino IDE. The stock sketch uses five sliders on pins `A0` through `A4`. If your build uses different pins or a different number of sliders, update `analogInputs` and `NUM_SLIDERS` to match your wiring.
 3. Connect the Arduino by USB, select your board and COM port in Arduino IDE, and upload the sketch. Open Serial Monitor at **9600 baud** and move a slider. You should see one number per slider, separated by `|`.
 4. Close Serial Monitor so StereoApp can open the COM port. If your Arduino already works with deej, you can keep its existing sketch and go straight to **Mixer**.
+
+### Eight-slider Arduino Leonardo example
+
+My Leonardo build sends eight slider readings at **9600 baud**. In the [deej sketch](https://github.com/omriharel/deej/blob/master/arduino/deej-5-sliders-vanilla/deej-5-sliders-vanilla.ino), use this pin order:
+
+```cpp
+const int NUM_SLIDERS = 8;
+const int analogInputs[NUM_SLIDERS] = { A0, A1, A2, A3, A6, A7, A8, A9 };
+```
+
+| StereoApp slider | Sketch pin | Leonardo header pin |
+| --- | --- | --- |
+| 1 | `A0` | `A0` |
+| 2 | `A1` | `A1` |
+| 3 | `A2` | `A2` |
+| 4 | `A3` | `A3` |
+| 5 | `A6` | `D4` |
+| 6 | `A7` | `D6` |
+| 7 | `A8` | `D8` |
+| 8 | `A9` | `D9` |
+
+The last four entries use digital header pins that also support analog input on the Leonardo. Wire each slider's signal to the matching header pin. [Official Leonardo pinout](https://docs.arduino.cc/resources/pinouts/A000057-full-pinout.pdf)
+
+For another board, check its pinout, set `NUM_SLIDERS` to the number of sliders you wired, and list the analog-capable pins in that order in `analogInputs`. For example, a [Mega 2560](https://docs.arduino.cc/hardware/mega-2560/) can use `A0` through `A7` for eight direct inputs. A standard [Uno R3](https://docs.arduino.cc/hardware/uno-rev3/) has six analog inputs, so use up to six direct inputs or choose a board with more. Keep the serial readings in the range `0` to `1023`. Select your board in Arduino IDE and upload the updated sketch.
+
+![StereoApp hardware Mixer showing eight inputs at 9600 baud with sample assignments](assets/screenshots/hardware-mixer.jpg)
+
+*Mixer screenshot with sample app assignments. Windows may assign a different COM port on your PC.*
 
 ### Connect it to StereoApp
 
