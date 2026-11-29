@@ -79,6 +79,7 @@ namespace SoundStage
         }
         static void Run()
         {
+            CheckHardwareMixer();
             Session s = Find();
             var volume = Field<ISimpleAudioVolume>(s, "simple");
             var channels = Field<IChannelAudioVolume>(s, "channels");
@@ -128,6 +129,52 @@ namespace SoundStage
                 Marshal.ThrowExceptionForHR(volume.SetMute(muted, ref context));
                 Marshal.ThrowExceptionForHR(channels.SetAllVolumes(count, levels, ref context));
             }
+        }
+
+        static void CheckHardwareMixer()
+        {
+            int[] values = MixerSerial.ParseFrame("512|1023|0|1|2|3|4|5\r");
+            if (values == null || values.Length != 8 || values[0] != 512 || values[1] != 1023)
+                throw new Exception("Eight-channel deej frame did not parse.");
+            foreach (var invalid in new[] { "", "512||0", "1024|0", "-1|0", "deej|4" })
+                if (MixerSerial.ParseFrame(invalid) != null) throw new Exception("Accepted invalid frame: " + invalid);
+
+            var mapping = new MixerMapping { Port = "COM3", Initialized = true, Noise = 1,
+                WindowSize = new System.Drawing.Size(715, 520) };
+            mapping.Sliders.Add(new System.Collections.Generic.List<string> { "ms-teams.exe", "Zoom.exe" });
+            mapping.Sliders.Add(new System.Collections.Generic.List<string> { "master" });
+            var changes = new HardwareSliderValues();
+            var first = changes.Read(new MixerFrame("COM3", 9600, 1, values), mapping);
+            if (first.Count != 2) throw new Exception("Expected mapped sliders to apply on connect.");
+            Near(first[0].Value, .5f, "Hardware slider midpoint");
+            Near(first[1].Value, 1f, "Hardware slider maximum");
+            if (changes.Read(new MixerFrame("COM3", 9600, 1, new[] { 515, 1023, 0, 1, 2, 3, 4, 5 }), mapping).Count != 0)
+                throw new Exception("Hardware slider jitter was not filtered.");
+            mapping.Sliders.Reverse();
+            changes.Reapply();
+            var next = changes.Read(new MixerFrame("COM3", 9600, 1, values), mapping);
+            Near(next[1].Value, 1f, "Reordered hardware slider");
+
+            string folder = Path.Combine(Path.GetTempPath(), "StereoApp-mixer-test-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(folder, "mixer.xml");
+            try
+            {
+                mapping.Save(path);
+                var loaded = MixerMapping.Load(path);
+                if (loaded.Port != "COM3" || loaded.WindowSize != mapping.WindowSize || loaded.Sliders.Count != 2 ||
+                    loaded.Sliders[0][0] != "master" || loaded.Sliders[1].Count != 2)
+                    throw new Exception("Mixer settings did not preserve slider order and assignments.");
+                mapping.Port = "";
+                mapping.Save(path);
+                if (MixerMapping.Load(path).Port != "") throw new Exception("Mixer settings did not replace an older save.");
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(path + ".tmp");
+                if (Directory.Exists(folder)) Directory.Delete(folder);
+            }
+            Console.WriteLine("PASS: deej frames, noise filtering, remapping and local settings");
         }
     }
 }

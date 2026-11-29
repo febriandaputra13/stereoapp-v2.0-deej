@@ -9,11 +9,12 @@ Include the StereoApp version, Windows version, and the steps that triggered the
 ## What StereoApp accesses
 
 - StereoApp uses Windows audio APIs to list playback devices and sessions, adjust volume and stereo balance, and change routing preferences. It does not record audio or send telemetry.
-- Window settings and saved balances stay in `%LOCALAPPDATA%\StereoApp`. Legacy settings and diagnostic logs may be under `%LOCALAPPDATA%\SoundStage`. Logs can contain device names and error details. Check them before sharing.
+- Window settings, saved balances, and slider mappings stay in `config\config.xml` beside the executable. The config folder is excluded from Git. Legacy settings and diagnostic logs may be under `%LOCALAPPDATA%`. Check configs and logs for device or app names before sharing them.
+- The hardware mixer reads slider values from a local COM port. Automatic detection opens candidate ports for reading and accepts only deej-style numeric frames. Use the Mixer port picker to restrict detection to one port.
 - **Run when Windows starts** is off by default. If you enable it, StereoApp adds a startup entry for your Windows account. Turn it off before moving or deleting the executable.
 
 ## Downloading StereoApp
 
-Download the executable from the link in the repository README. The V1.0 executable is unsigned, so Windows may show an unrecognized publisher warning. You can also build it locally using the instructions in the README.
+Download the executable from the link in the repository README. The V2.0 executable is unsigned, so Windows may show an unrecognized publisher warning. You can also build it locally using the instructions in the README.
 
-The V1.0 source, configuration handling, and release files were reviewed. StereoApp has had no independent security audit.
+The V2.0 release excludes local configurations and logs. StereoApp has had no independent security audit.

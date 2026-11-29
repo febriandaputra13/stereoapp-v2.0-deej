@@ -1,4 +1,4 @@
-# StereoApp V1.0
+# StereoApp V2.0
 
 StereoApp is a Windows audio mixer with per-app stereo balance. If you're in two calls at once, you can put Zoom on the left and Teams on the right using the same stereo headset.
 
@@ -12,11 +12,12 @@ When Zoom and Teams are both playing through the same headset, it can be hard to
 - Snap the balance to center or send an app to one side with **L** or **R**.
 - Choose an output device for each app.
 - Change the default microphone and speakers in **Master I/O**.
+- Control app volume with deej-compatible physical sliders through **Mixer**.
 - Run in the tray, start with Windows, and remember window size and text zoom.
 
 ## How to run it
 
-[Download StereoApp.exe](https://github.com/febriandaputra13/stereoapp/raw/refs/heads/main/StereoApp.exe) and double-click it to run. It works as a single file on Windows 10 or 11, with no installer or companion files. Use stereo headphones or speakers for left and right balance.
+[Download StereoApp V2.0](https://github.com/febriandaputra13/stereoapp-v2.0-deej/raw/refs/heads/main/StereoApp.exe) and double-click the EXE to run. It works as a single file on Windows 10 or 11, with no installer or companion files. Use stereo headphones or speakers for left and right balance.
 
 Start playing audio in an app to see it in the mixer. The first slider controls volume. The second adjusts stereo balance and snaps to center. Click **L** or **R** to send the app to one side, or click **↔** to center it.
 
@@ -35,6 +36,19 @@ Start playing audio in an app to see it in the mixer. The first slider controls 
 
 Windows mixer changes and saves in Master I/O center the crossfaders. Exiting StereoApp centers the Windows audio sessions. If you minimize the window or hide it in the tray, your current balance stays in place.
 
+## Using a hardware mixer
+
+StereoApp’s hardware mixer was inspired by [deej](https://github.com/omriharel/deej), the open-source hardware volume mixer created by Omri Harel. StereoApp is an independent project that works with deej-compatible controllers.
+
+Connect an Arduino or other controller that prints deej-style readings over serial. Each line should contain values from `0` to `1023`, separated by `|` and terminated by a newline. The first value controls **Slider 1**, the second controls **Slider 2**, and so on.
+
+1. Close the deej desktop app if it is using the controller's COM port. The Arduino sketch can stay as it is.
+2. Open **Mixer** between **Master I/O** and **Settings**. StereoApp shows the detected COM port, baud rate, and number of inputs. Leave the port on **Auto detect**, or pick one from the list to limit detection to that port.
+3. Type the app's executable name in **Add an app, then press Enter**. Repeat to add several apps. Click **−** next to a name to remove it. You can also enter `master`, `mic`, `system`, `deej.current`, `deej.unmapped`, or an audio device's full Windows name.
+4. Drag a card by **≡** to change which serial position controls its assignments. The cards reorder as you drag. **Remove slider** shifts the rows below it up. Clear the app names to leave a physical position unused.
+
+Mappings apply immediately and are saved locally. **Close** dismisses the dialog while the hardware mixer keeps running. Mixer remembers its own window size. Auto detect prioritizes USB controllers and follows COM port changes when you move a controller to another USB socket. To use a Bluetooth controller while USB serial devices are connected, select its COM port manually. StereoApp still detects the baud rate. Existing deej YAML mappings can be entered in the dialog.
+
 ## Closing the window and starting with Windows
 
 Open **Settings** to choose whether the close button exits StereoApp, minimizes it to the taskbar, or hides it in the tray. Use the tray icon or run the EXE again to bring the existing window back.
@@ -43,7 +57,7 @@ Open **Settings** to choose whether the close button exits StereoApp, minimizes 
 
 ## Settings and privacy
 
-StereoApp stores window preferences and saved balances in `%LOCALAPPDATA%\StereoApp`. Diagnostic errors may appear in `%LOCALAPPDATA%\SoundStage\errors.log`. Settings and logs stay on your PC. StereoApp does not record audio or send telemetry.
+StereoApp saves both window sizes, app preferences, balances, and hardware slider mappings in `config\config.xml` beside the EXE. To reset them, exit StereoApp, delete that file, and reopen the app. StereoApp creates a new config. Windows startup and audio routing preferences are stored by Windows separately. Diagnostic errors may appear in `%LOCALAPPDATA%\SoundStage\errors.log`. Settings and logs stay on your PC. StereoApp does not record audio or send telemetry.
 
 See [SECURITY.md](SECURITY.md) for what the app accesses and how to report a security problem.
 
