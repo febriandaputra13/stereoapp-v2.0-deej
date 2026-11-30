@@ -310,7 +310,7 @@ namespace SoundStage
                 foreach (var session in found)
                 {
                     int pid = session.ProcessId;
-                    if (pid <= 0 || snapshot.Routes.ContainsKey(pid)) continue;
+                    if (session.IsSystem || pid <= 0 || snapshot.Routes.ContainsKey(pid)) continue;
                     try
                     {
                         string output;
@@ -501,7 +501,8 @@ namespace SoundStage
                         if ((!live.TryGetValue(key, out previous) || previous.Key != s.Key) && !s.IsSystem && s.CanPan)
                         {
                             float saved;
-                            if (pans.TryGetValue(s.ProcessName, out saved)) SetBalance(s, saved);
+                            if (pans.TryGetValue(s.BalanceKey, out saved) || pans.TryGetValue(s.ProcessName, out saved))
+                                SetBalance(s, saved);
                         }
                         SessionCard card;
                         if (!cards.TryGetValue(key, out card))
@@ -510,7 +511,7 @@ namespace SoundStage
                                 (k, p) => Apply(key, "Stereo balance", current =>
                                 {
                                     SetBalance(current, p);
-                                    if (!current.IsSystem) { pans[current.ProcessName] = p; dirty = true; }
+                                    if (!current.IsSystem) { pans[current.BalanceKey] = p; dirty = true; }
                                 }),
                                 (k, v) => Apply(key, "Volume", current => current.SetVolume(v)),
                                 null);
@@ -932,9 +933,7 @@ namespace SoundStage
             try
             {
                 if (s.IsSystem) icon.Image = MakeSystemIcon();
-                else if (File.Exists(s.ExecutablePath))
-                    using (var appIcon = Icon.ExtractAssociatedIcon(s.ExecutablePath))
-                        if (appIcon != null) icon.Image = appIcon.ToBitmap();
+                else icon.Image = WindowsAppIdentity.CopyAppIcon(s);
             }
             catch { }
             UpdateOutput(s.DeviceName);
@@ -1060,7 +1059,7 @@ namespace SoundStage
                 {
                     if (session.IsSystem) Audio.SetDefault(id);
                     else AppRouting.Set(session.ProcessId, id);
-                    if (RouteChanged != null) RouteChanged(session.ProcessId);
+                    if (RouteChanged != null) RouteChanged(session.IsSystem ? 0 : session.ProcessId);
                 }
                 catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "Change app output"); }
             };
@@ -1180,7 +1179,8 @@ namespace SoundStage
     internal sealed class Session
     {
         public string Key, ProcessName, DisplayName, ExecutablePath, DeviceName, DeviceId;
-        public int ProcessId;
+        public string AppModelId, OwnerProcessName, PresentationPath;
+        public int ProcessId, OwnerProcessId;
         public float Volume, Pan;
         public bool Muted, IsSystem, CanPan, Active, DefaultDevice;
         public string AppKey
@@ -1188,9 +1188,12 @@ namespace SoundStage
             get
             {
                 if (IsSystem) return "system";
-                return String.IsNullOrEmpty(ExecutablePath) ? "pid:" + ProcessId : "exe:" + ExecutablePath;
+                if (!String.IsNullOrEmpty(AppModelId)) return "app:" + AppModelId;
+                var path = PresentationPath ?? ExecutablePath;
+                return String.IsNullOrEmpty(path) ? "pid:" + ProcessId : "exe:" + path;
             }
         }
+        public string BalanceKey { get { return String.IsNullOrEmpty(AppModelId) ? (OwnerProcessName ?? ProcessName) : AppKey; } }
         private ISimpleAudioVolume simple;
         public bool HasVolumeControl { get { return simple != null; } }
         private IChannelAudioVolume channels;
@@ -1211,15 +1214,16 @@ namespace SoundStage
             Marshal.ThrowExceptionForHR(channels.SetAllVolumes(2, levels, ref context));
             Pan = pan;
         }
-        public static Session From(IAudioSessionControl2 control)
+        public static Session From(IAudioSessionControl2 control, WindowsAppIdentity identity)
         {
             var s = new Session();
             try
             {
-                uint pid; Marshal.ThrowExceptionForHR(control.GetProcessId(out pid)); s.ProcessId = (int)pid; s.IsSystem = pid == 0;
-                s.ProcessName = pid == 0 ? "System sounds" : "Unknown application";
-                if (pid != 0) try { using (Process p = Process.GetProcessById((int)pid)) { s.ProcessName = p.ProcessName; s.DisplayName = p.MainWindowTitle; s.ExecutablePath = p.MainModule.FileName; } } catch { }
-                if (String.IsNullOrWhiteSpace(s.DisplayName)) s.DisplayName = s.ProcessName;
+                uint pid;
+                Marshal.ThrowExceptionForHR(control.GetProcessId(out pid));
+                s.ProcessId = (int)pid;
+                s.IsSystem = pid == 0 || control.IsSystemSoundsSession() == 0;
+                identity.Resolve(s);
                 s.Key = s.ProcessId.ToString() + ":" + Guid.NewGuid().ToString("N");
                 string id; Marshal.ThrowExceptionForHR(control.GetSessionInstanceIdentifier(out id)); if (!String.IsNullOrEmpty(id)) s.Key = id;
                 s.simple = (ISimpleAudioVolume)control;
@@ -1394,23 +1398,26 @@ namespace SoundStage
         public static List<Session> GetSessions(List<AudioDevice> outputs)
         {
             var result = new List<Session>();
-            bool systemAdded = false;
+            Session system = null;
+            var identity = new WindowsAppIdentity();
             foreach (var output in outputs)
             {
                 try
                 {
-                    foreach (var session in GetDeviceSessions(output))
+                    foreach (var session in GetDeviceSessions(output, identity))
                     {
                         if (session.IsSystem)
                         {
-                            if (!output.IsDefault || systemAdded) continue;
-                            systemAdded = true;
+                            if (output.IsDefault && (system == null || (session.Active && !system.Active)))
+                                system = session;
+                            continue;
                         }
                         result.Add(session);
                     }
                 }
                 catch (Exception ex) { Log("Enumerate " + output.Name, ex); }
             }
+            if (system != null) result.Add(system);
             result.Sort(delegate(Session a, Session b) { int x = String.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCultureIgnoreCase); return x != 0 ? x : a.ProcessId.CompareTo(b.ProcessId); });
             return result;
         }
@@ -1454,7 +1461,7 @@ namespace SoundStage
             if (String.IsNullOrEmpty(preference)) return devices.Find(device => device.IsDefault);
             return devices.Find(device => String.Equals(AppRouting.EndpointPath(device.Id), preference, StringComparison.OrdinalIgnoreCase));
         }
-        private static List<Session> GetDeviceSessions(AudioDevice output)
+        private static List<Session> GetDeviceSessions(AudioDevice output, WindowsAppIdentity identity)
         {
             var result = new List<Session>();
             IMMDevice device = null; IAudioSessionManager2 manager = null; IAudioSessionEnumerator enumerator = null;
@@ -1476,7 +1483,7 @@ namespace SoundStage
                         AudioSessionState state;
                         Marshal.ThrowExceptionForHR(c2.GetState(out state));
                         if (state == AudioSessionState.Expired) continue;
-                        Session s = Session.From(c2);
+                        Session s = Session.From(c2, identity);
                         s.Key = output.Id + "|" + s.Key;
                         s.DeviceName = output.Name;
                         s.DeviceId = output.Id;

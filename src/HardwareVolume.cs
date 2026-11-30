@@ -126,7 +126,11 @@ namespace SoundStage
             foreach (var session in sessions)
             {
                 AddTarget(session.IsSystem ? "system" : Normalize(session.ProcessName), session);
-                if (!session.IsSystem) AddTarget(Normalize(session.DisplayName), session);
+                if (!session.IsSystem)
+                {
+                    AddTarget(Normalize(session.DisplayName), session);
+                    AddTarget(Normalize(session.OwnerProcessName), session);
+                }
             }
             defaultRender = ReadDevices(outputs, renderDevices);
             defaultCapture = ReadDevices(Audio.GetDevices(EDataFlow.Capture), captureDevices);
@@ -180,10 +184,12 @@ namespace SoundStage
                     if (normalized == "deej.current")
                     {
                         var foreground = ForegroundProcesses();
-                        matches = sessions.FindAll(s => !s.IsSystem && foreground.Contains((uint)s.ProcessId));
+                        matches = sessions.FindAll(s => !s.IsSystem && (foreground.Contains((uint)s.ProcessId) ||
+                            foreground.Contains((uint)s.OwnerProcessId)));
                     }
                     else if (normalized == "deej.unmapped")
-                        matches = sessions.FindAll(s => !s.IsSystem && !assigned.Contains(Normalize(s.ProcessName)) && !assigned.Contains(Normalize(s.DisplayName)));
+                        matches = sessions.FindAll(s => !s.IsSystem && !assigned.Contains(Normalize(s.ProcessName)) &&
+                            !assigned.Contains(Normalize(s.DisplayName)) && !assigned.Contains(Normalize(s.OwnerProcessName)));
                     else if (targets.TryGetValue(normalized, out named)) matches = named;
                     else
                     {
