@@ -741,12 +741,20 @@ namespace SoundStage
                 {
                     try
                     {
-                        if (startup.Checked != starts)
+                        if (startup.Checked)
+                        {
+                            string command = "\"" + Application.ExecutablePath + "\" --startup";
                             using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
                             {
-                                if (startup.Checked) key.SetValue("StereoApp", "\"" + Application.ExecutablePath + "\" --startup");
-                                else key.DeleteValue("StereoApp", false);
+                                if (!String.Equals(key.GetValue("StereoApp") as string, command, StringComparison.Ordinal))
+                                    key.SetValue("StereoApp", command, Microsoft.Win32.RegistryValueKind.String);
                             }
+                        }
+                        else
+                        {
+                            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true))
+                                if (key != null) key.DeleteValue("StereoApp", false);
+                        }
                         for (int i = 0; i < options.Length; i++) if (options[i].Checked) closeMode = i;
                         StartHidden = hidden.Checked;
                         SavePreferences();
